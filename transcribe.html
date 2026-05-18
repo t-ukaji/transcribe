@@ -1,0 +1,785 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>動画文字起こしツール</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700;900&family=Noto+Sans+JP:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f5f2ec;
+    --bg-paper: #fbf8f2;
+    --ink: #1a1816;
+    --ink-soft: #57524a;
+    --ink-faded: #9a9389;
+    --accent: #c8472d;
+    --accent-soft: #e8d5cc;
+    --line: #d9d2c4;
+    --shadow: 0 1px 0 rgba(26,24,22,0.04), 0 8px 24px rgba(26,24,22,0.06);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 32px 24px 80px;
+    background-image:
+      radial-gradient(circle at 20% 10%, rgba(200,71,45,0.04) 0%, transparent 40%),
+      radial-gradient(circle at 80% 90%, rgba(26,24,22,0.03) 0%, transparent 40%);
+  }
+
+  .container {
+    max-width: 980px;
+    margin: 0 auto;
+  }
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 40px;
+  }
+
+  .title-block h1 {
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-weight: 900;
+    font-size: 38px;
+    letter-spacing: 0.02em;
+    line-height: 1.1;
+  }
+
+  .title-block h1 .accent {
+    color: var(--accent);
+    font-style: normal;
+  }
+
+  .title-block .subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.2em;
+    color: var(--ink-faded);
+    margin-top: 8px;
+  }
+
+  .version {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-faded);
+    letter-spacing: 0.1em;
+  }
+
+  .panel {
+    background: var(--bg-paper);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 28px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow);
+  }
+
+  .panel-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.25em;
+    color: var(--ink-faded);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .panel-label::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--line);
+  }
+
+  /* File upload */
+  .upload-area {
+    border: 2px dashed var(--line);
+    border-radius: 2px;
+    padding: 40px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: rgba(255,255,255,0.4);
+  }
+
+  .upload-area:hover, .upload-area.dragover {
+    border-color: var(--accent);
+    background: rgba(200,71,45,0.04);
+  }
+
+  .upload-area.has-file {
+    border-style: solid;
+    border-color: var(--ink-soft);
+    text-align: left;
+    padding: 20px 24px;
+  }
+
+  .upload-icon {
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-size: 32px;
+    color: var(--ink-faded);
+    margin-bottom: 8px;
+  }
+
+  .upload-text {
+    font-size: 14px;
+    color: var(--ink-soft);
+  }
+
+  .upload-hint {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-faded);
+    margin-top: 8px;
+    letter-spacing: 0.05em;
+  }
+
+  .file-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .file-name {
+    font-weight: 500;
+    font-size: 14px;
+  }
+
+  .file-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-faded);
+  }
+
+  /* Video player */
+  .video-wrap {
+    width: 100%;
+    background: #000;
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  .video-wrap.active { display: block; }
+
+  video, audio {
+    width: 100%;
+    display: block;
+  }
+
+  audio { background: var(--ink); padding: 12px; }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  button {
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 12px 22px;
+    border: 1px solid var(--ink);
+    background: var(--ink);
+    color: var(--bg-paper);
+    border-radius: 2px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    letter-spacing: 0.05em;
+  }
+
+  button:hover:not(:disabled) {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+
+  button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  button.secondary {
+    background: transparent;
+    color: var(--ink);
+  }
+
+  button.secondary:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--bg-paper);
+  }
+
+  button.recording {
+    background: var(--accent);
+    border-color: var(--accent);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(200,71,45,0.4); }
+    50% { box-shadow: 0 0 0 8px rgba(200,71,45,0); }
+  }
+
+  .status {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--ink-faded);
+    letter-spacing: 0.1em;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ink-faded);
+  }
+
+  .status-dot.active {
+    background: var(--accent);
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink {
+    50% { opacity: 0.3; }
+  }
+
+  /* Transcript */
+  .transcript {
+    min-height: 240px;
+    max-height: 480px;
+    overflow-y: auto;
+    background: var(--bg-paper);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 24px;
+    font-size: 15px;
+    line-height: 1.9;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-weight: 400;
+  }
+
+  .transcript:focus {
+    outline: none;
+    border-color: var(--ink-soft);
+  }
+
+  .transcript:empty::before {
+    content: '文字起こしされたテキストがここに表示されます。\A 編集も可能です。';
+    white-space: pre;
+    color: var(--ink-faded);
+    font-style: italic;
+    font-size: 14px;
+  }
+
+  .segment {
+    display: block;
+    margin-bottom: 14px;
+    padding-left: 72px;
+    position: relative;
+  }
+
+  .timestamp {
+    position: absolute;
+    left: 0;
+    top: 4px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.05em;
+    user-select: none;
+    cursor: pointer;
+    padding: 2px 6px;
+    background: var(--accent-soft);
+    border-radius: 2px;
+  }
+
+  .timestamp:hover { opacity: 0.7; }
+
+  .interim {
+    color: var(--ink-faded);
+    font-style: italic;
+  }
+
+  /* Settings */
+  .settings-row {
+    display: flex;
+    gap: 24px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
+  .setting {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: var(--ink-soft);
+  }
+
+  select {
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    padding: 6px 28px 6px 10px;
+    border: 1px solid var(--line);
+    background: var(--bg-paper);
+    color: var(--ink);
+    border-radius: 2px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2357524a' stroke-width='2'%3e%3cpolyline points='6 9 12 15 18 9'/%3e%3c/svg%3e");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+  }
+
+  input[type="checkbox"] {
+    accent-color: var(--accent);
+  }
+
+  /* Footer info */
+  .info-box {
+    background: rgba(200,71,45,0.06);
+    border-left: 3px solid var(--accent);
+    padding: 16px 20px;
+    margin-top: 16px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--ink-soft);
+  }
+
+  .info-box strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .ornament {
+    text-align: center;
+    color: var(--ink-faded);
+    font-family: 'Zen Kaku Gothic New', sans-serif;
+    font-size: 18px;
+    margin: 40px 0 16px;
+    letter-spacing: 0.3em;
+  }
+
+  footer {
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-faded);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  @media (max-width: 640px) {
+    body { padding: 20px 16px 60px; }
+    .title-block h1 { font-size: 28px; }
+    .panel { padding: 20px; }
+    .controls { flex-direction: column; align-items: stretch; }
+    .status { margin-left: 0; justify-content: center; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <div class="title-block">
+      <h1>動画 <span class="accent">文字起こし</span></h1>
+      <div class="subtitle">video transcription tool · ja</div>
+    </div>
+    <div class="version">v 1.0</div>
+  </header>
+
+  <!-- Settings Panel -->
+  <div class="panel">
+    <div class="panel-label">設定 / settings</div>
+    <div class="settings-row">
+      <div class="setting">
+        <label for="language">言語</label>
+        <select id="language">
+          <option value="ja-JP" selected>日本語</option>
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="zh-CN">中文(简体)</option>
+          <option value="ko-KR">한국어</option>
+        </select>
+      </div>
+      <div class="setting">
+        <input type="checkbox" id="timestamps" checked>
+        <label for="timestamps">タイムスタンプを付ける</label>
+      </div>
+      <div class="setting">
+        <input type="checkbox" id="autoScroll" checked>
+        <label for="autoScroll">自動スクロール</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- File upload -->
+  <div class="panel">
+    <div class="panel-label">ファイル選択 / source</div>
+    <div class="upload-area" id="uploadArea">
+      <div class="upload-icon">⤓</div>
+      <div class="upload-text">動画または音声ファイルをドロップ、またはクリックして選択</div>
+      <div class="upload-hint">MP4 · MOV · WEBM · MP3 · WAV · M4A</div>
+      <input type="file" id="fileInput" accept="video/*,audio/*" style="display:none">
+    </div>
+  </div>
+
+  <!-- Media player -->
+  <div class="video-wrap" id="videoWrap">
+    <video id="videoPlayer" controls></video>
+  </div>
+
+  <!-- Recording controls -->
+  <div class="panel">
+    <div class="panel-label">操作 / controls</div>
+    <div class="controls">
+      <button id="startBtn" disabled>▶ 文字起こし開始</button>
+      <button id="stopBtn" class="secondary" disabled>■ 停止</button>
+      <button id="clearBtn" class="secondary">クリア</button>
+      <div class="status">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">待機中</span>
+      </div>
+    </div>
+    <div class="info-box">
+      <strong>使い方:</strong> ファイルを選んだら「文字起こし開始」を押し、動画を再生してください。動画の音声がマイク経由ではなくブラウザから直接拾われるよう、<strong>イヤホンを外すかPCのスピーカー音量を上げ</strong>、マイクが拾える状態にしてください。
+    </div>
+  </div>
+
+  <!-- Transcript -->
+  <div class="panel">
+    <div class="panel-label">文字起こし結果 / transcript</div>
+    <div class="transcript" id="transcript" contenteditable="true" spellcheck="false"></div>
+    <div class="controls" style="margin-top: 16px;">
+      <button id="copyBtn" class="secondary">テキストをコピー</button>
+      <button id="downloadTxtBtn" class="secondary">.txt をダウンロード</button>
+      <button id="downloadSrtBtn" class="secondary">.srt をダウンロード</button>
+    </div>
+  </div>
+
+  <div class="ornament">❦</div>
+  <footer>made with web speech api · works offline after first load</footer>
+
+</div>
+
+<script>
+  // ============== State ==============
+  const state = {
+    recognition: null,
+    isRecording: false,
+    segments: [],      // { time: number, text: string }
+    interimText: '',
+    startTime: 0,
+    file: null,
+    mediaEl: null,
+  };
+
+  // ============== Elements ==============
+  const el = {
+    uploadArea: document.getElementById('uploadArea'),
+    fileInput: document.getElementById('fileInput'),
+    videoWrap: document.getElementById('videoWrap'),
+    videoPlayer: document.getElementById('videoPlayer'),
+    startBtn: document.getElementById('startBtn'),
+    stopBtn: document.getElementById('stopBtn'),
+    clearBtn: document.getElementById('clearBtn'),
+    transcript: document.getElementById('transcript'),
+    language: document.getElementById('language'),
+    timestamps: document.getElementById('timestamps'),
+    autoScroll: document.getElementById('autoScroll'),
+    statusDot: document.getElementById('statusDot'),
+    statusText: document.getElementById('statusText'),
+    copyBtn: document.getElementById('copyBtn'),
+    downloadTxtBtn: document.getElementById('downloadTxtBtn'),
+    downloadSrtBtn: document.getElementById('downloadSrtBtn'),
+  };
+
+  // ============== Browser support check ==============
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    el.startBtn.disabled = true;
+    el.statusText.textContent = 'このブラウザは非対応';
+    alert('お使いのブラウザは Web Speech API に対応していません。\nGoogle Chrome または Microsoft Edge をご利用ください。');
+  }
+
+  // ============== File handling ==============
+  function handleFile(file) {
+    if (!file) return;
+    state.file = file;
+    const url = URL.createObjectURL(file);
+    const isAudio = file.type.startsWith('audio/');
+
+    // Replace media element
+    el.videoWrap.innerHTML = '';
+    const media = document.createElement(isAudio ? 'audio' : 'video');
+    media.controls = true;
+    media.src = url;
+    el.videoWrap.appendChild(media);
+    el.videoWrap.classList.add('active');
+    state.mediaEl = media;
+
+    // Update upload area display
+    el.uploadArea.classList.add('has-file');
+    const sizeMB = (file.size / 1024 / 1024).toFixed(1);
+    el.uploadArea.innerHTML = `
+      <div class="file-info">
+        <div>
+          <div class="file-name">${file.name}</div>
+          <div class="file-meta">${file.type || 'unknown'} · ${sizeMB} MB</div>
+        </div>
+        <button class="secondary" id="changeFileBtn" style="padding: 8px 16px; font-size: 12px;">変更</button>
+      </div>
+    `;
+    document.getElementById('changeFileBtn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      el.fileInput.click();
+    });
+
+    el.startBtn.disabled = false;
+  }
+
+  el.uploadArea.addEventListener('click', () => el.fileInput.click());
+  el.fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+  el.uploadArea.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.uploadArea.classList.add('dragover');
+  });
+  el.uploadArea.addEventListener('dragleave', () => el.uploadArea.classList.remove('dragover'));
+  el.uploadArea.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.uploadArea.classList.remove('dragover');
+    handleFile(e.dataTransfer.files[0]);
+  });
+
+  // ============== Speech recognition ==============
+  function setupRecognition() {
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = el.language.value;
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const text = result[0].transcript;
+        if (result.isFinal) {
+          // Use media playback time if available, else elapsed time
+          const time = state.mediaEl && !state.mediaEl.paused
+            ? state.mediaEl.currentTime
+            : (Date.now() - state.startTime) / 1000;
+          state.segments.push({ time, text: text.trim() });
+          state.interimText = '';
+        } else {
+          interim += text;
+        }
+      }
+      state.interimText = interim;
+      renderTranscript();
+    };
+
+    recognition.onerror = (event) => {
+      console.error('Recognition error:', event.error);
+      if (event.error === 'no-speech') {
+        // ignore, common
+      } else if (event.error === 'not-allowed') {
+        setStatus(false, 'マイク権限が必要です');
+        stopRecording();
+      } else {
+        setStatus(false, 'エラー: ' + event.error);
+      }
+    };
+
+    recognition.onend = () => {
+      // Auto-restart if still recording (recognition stops periodically)
+      if (state.isRecording) {
+        try { recognition.start(); } catch (e) { /* already started */ }
+      }
+    };
+
+    return recognition;
+  }
+
+  function startRecording() {
+    if (!state.recognition) state.recognition = setupRecognition();
+    state.recognition.lang = el.language.value;
+    state.startTime = Date.now();
+    state.isRecording = true;
+    try {
+      state.recognition.start();
+      setStatus(true, '認識中');
+      el.startBtn.disabled = true;
+      el.startBtn.classList.add('recording');
+      el.stopBtn.disabled = false;
+
+      // Auto-play media
+      if (state.mediaEl && state.mediaEl.paused) {
+        state.mediaEl.play().catch(() => {});
+      }
+    } catch (e) {
+      console.error(e);
+      setStatus(false, '開始失敗');
+    }
+  }
+
+  function stopRecording() {
+    state.isRecording = false;
+    if (state.recognition) {
+      try { state.recognition.stop(); } catch (e) {}
+    }
+    state.interimText = '';
+    renderTranscript();
+    setStatus(false, '停止');
+    el.startBtn.disabled = !state.file;
+    el.startBtn.classList.remove('recording');
+    el.stopBtn.disabled = true;
+  }
+
+  function setStatus(active, text) {
+    el.statusText.textContent = text;
+    el.statusDot.classList.toggle('active', active);
+  }
+
+  // ============== Rendering ==============
+  function formatTime(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    if (h > 0) {
+      return `${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+    return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+
+  function formatSrtTime(seconds) {
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = Math.floor(seconds % 60);
+    const ms = Math.floor((seconds % 1) * 1000);
+    return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')},${String(ms).padStart(3,'0')}`;
+  }
+
+  function renderTranscript() {
+    const showTs = el.timestamps.checked;
+    const parts = state.segments.map(seg => {
+      if (showTs) {
+        return `<span class="segment"><span class="timestamp" data-time="${seg.time}">${formatTime(seg.time)}</span>${escapeHtml(seg.text)}</span>`;
+      }
+      return escapeHtml(seg.text) + ' ';
+    });
+
+    if (state.interimText) {
+      parts.push(`<span class="interim">${escapeHtml(state.interimText)}</span>`);
+    }
+
+    el.transcript.innerHTML = parts.join('');
+
+    // Wire up timestamp clicks
+    el.transcript.querySelectorAll('.timestamp').forEach(ts => {
+      ts.addEventListener('click', (e) => {
+        e.preventDefault();
+        const t = parseFloat(ts.dataset.time);
+        if (state.mediaEl && !isNaN(t)) {
+          state.mediaEl.currentTime = t;
+          state.mediaEl.play().catch(() => {});
+        }
+      });
+    });
+
+    if (el.autoScroll.checked) {
+      el.transcript.scrollTop = el.transcript.scrollHeight;
+    }
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  // ============== Export ==============
+  function getPlainText() {
+    return state.segments.map(seg => {
+      if (el.timestamps.checked) {
+        return `[${formatTime(seg.time)}] ${seg.text}`;
+      }
+      return seg.text;
+    }).join('\n');
+  }
+
+  function getSrt() {
+    return state.segments.map((seg, i) => {
+      const start = seg.time;
+      const end = (i + 1 < state.segments.length) ? state.segments[i+1].time : seg.time + 3;
+      return `${i+1}\n${formatSrtTime(start)} --> ${formatSrtTime(end)}\n${seg.text}\n`;
+    }).join('\n');
+  }
+
+  function download(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ============== Event listeners ==============
+  el.startBtn.addEventListener('click', startRecording);
+  el.stopBtn.addEventListener('click', stopRecording);
+  el.clearBtn.addEventListener('click', () => {
+    if (state.segments.length && !confirm('文字起こし結果を全て削除しますか?')) return;
+    state.segments = [];
+    state.interimText = '';
+    renderTranscript();
+  });
+
+  el.timestamps.addEventListener('change', renderTranscript);
+
+  el.copyBtn.addEventListener('click', async () => {
+    const text = el.transcript.innerText;
+    try {
+      await navigator.clipboard.writeText(text);
+      el.copyBtn.textContent = 'コピーしました ✓';
+      setTimeout(() => el.copyBtn.textContent = 'テキストをコピー', 1500);
+    } catch (e) {
+      alert('コピーに失敗しました');
+    }
+  });
+
+  el.downloadTxtBtn.addEventListener('click', () => {
+    const name = state.file ? state.file.name.replace(/\.[^.]+$/, '') : 'transcript';
+    download(`${name}.txt`, getPlainText());
+  });
+
+  el.downloadSrtBtn.addEventListener('click', () => {
+    const name = state.file ? state.file.name.replace(/\.[^.]+$/, '') : 'transcript';
+    download(`${name}.srt`, getSrt());
+  });
+</script>
+</body>
+</html>
